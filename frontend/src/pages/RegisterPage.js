@@ -308,33 +308,6 @@ const RegisterPage = () => {
           </div>
         </div>
       </motion.div>
-
-      <motion.div
-        className="auth-right"
-        initial={{ opacity: 0, x: 40 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.6 }}
-      >
-        <div className="auth-illustration">
-          {formData.role === 'recruiter' ? '🏢' : formData.role === 'freelancer' ? '💻' : '✨'}
-        </div>
-        <div className="auth-right-content">
-          <h2>
-            {formData.role === 'recruiter'
-              ? 'Find Top Talent'
-              : formData.role === 'freelancer'
-              ? 'Showcase Your Skills'
-              : 'Join TalentLink'}
-          </h2>
-          <p>
-            {formData.role === 'recruiter'
-              ? 'Post jobs, review applications, and hire the best freelancers for your projects.'
-              : formData.role === 'freelancer'
-              ? 'Build your profile, apply to jobs, and work with amazing companies worldwide.'
-              : 'Whether you\'re looking to hire or get hired, TalentLink is the place to be.'}
-          </p>
-        </div>
-      </motion.div>
     </div>
   );
 };

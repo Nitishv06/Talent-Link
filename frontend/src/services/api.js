@@ -124,6 +124,9 @@ export const freelancerProjectsAPI = {
 export const recruiterPaymentsAPI = {
   getSummary: () => api.get('/payments/summary/'),
   getTransactions: () => api.get('/payments/transactions/'),
+  getRequests: () => api.get('/payments/requests/'),
+  approveRequest: (id) => api.post(`/payments/requests/${id}/approve/`),
+  rejectRequest: (id) => api.post(`/payments/requests/${id}/reject/`),
 };
 
 // Support API
@@ -134,6 +137,14 @@ export const supportAPI = {
 // Freelancers API
 export const freelancersAPI = {
   getAll: () => api.get('/freelancers/'),
+};
+
+// Interviews API
+export const interviewsAPI = {
+  getAll: () => api.get('/interviews/'),
+  schedule: (data) => api.post('/interviews/schedule/', data),
+  update: (id, data) => api.put(`/interviews/${id}/`, data),
+  delete: (id) => api.delete(`/interviews/${id}/delete/`),
 };
 
 export default api;

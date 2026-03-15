@@ -3,7 +3,7 @@ from django.contrib.auth import authenticate
 from .models import (
     User, FreelancerProfile, RecruiterProfile, Job, Application,
     Notification, Conversation, Message, Earning,
-    Project, Task, Meeting, RecruiterPayment, SupportRequest
+    Project, Task, Meeting, RecruiterPayment, SupportRequest, Interview
 )
 
 
@@ -212,12 +212,13 @@ class ConversationSerializer(serializers.ModelSerializer):
 class EarningSerializer(serializers.ModelSerializer):
     job_title = serializers.SerializerMethodField()
     recruiter_name = serializers.SerializerMethodField()
+    freelancer_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Earning
         fields = ['id', 'freelancer', 'job', 'application', 'amount', 'hours_worked',
                   'description', 'status', 'paid_at', 'created_at', 'updated_at',
-                  'job_title', 'recruiter_name']
+                  'job_title', 'recruiter_name', 'freelancer_name']
         read_only_fields = ['freelancer', 'created_at', 'updated_at']
 
     def get_job_title(self, obj):
@@ -228,6 +229,10 @@ class EarningSerializer(serializers.ModelSerializer):
             r = obj.job.recruiter
             return f"{r.first_name} {r.last_name}".strip() or r.username
         return 'N/A'
+
+    def get_freelancer_name(self, obj):
+        f = obj.freelancer
+        return f"{f.first_name} {f.last_name}".strip() or f.username
 
 
 class TaskSerializer(serializers.ModelSerializer):
@@ -281,3 +286,27 @@ class SupportRequestSerializer(serializers.ModelSerializer):
         model = SupportRequest
         fields = '__all__'
         read_only_fields = ['user', 'created_at']
+
+
+class InterviewSerializer(serializers.ModelSerializer):
+    freelancer_name = serializers.SerializerMethodField()
+    recruiter_name = serializers.SerializerMethodField()
+    job_title = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Interview
+        fields = ['id', 'application', 'job', 'freelancer', 'recruiter',
+                  'scheduled_at', 'duration_minutes', 'interview_type',
+                  'meeting_link', 'notes', 'status', 'feedback', 'rating',
+                  'created_at', 'updated_at',
+                  'freelancer_name', 'recruiter_name', 'job_title']
+        read_only_fields = ['freelancer', 'recruiter', 'job', 'created_at', 'updated_at']
+
+    def get_freelancer_name(self, obj):
+        return f"{obj.freelancer.first_name} {obj.freelancer.last_name}".strip() or obj.freelancer.username
+
+    def get_recruiter_name(self, obj):
+        return f"{obj.recruiter.first_name} {obj.recruiter.last_name}".strip() or obj.recruiter.username
+
+    def get_job_title(self, obj):
+        return obj.job.title

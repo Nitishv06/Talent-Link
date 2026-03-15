@@ -89,13 +89,16 @@ input, textarea, select {
 .auth-container {
   min-height: 100vh;
   display: flex;
+  justify-content: center;
+  align-items: center;
   position: relative;
   overflow: hidden;
   background: #FFFFFF;
 }
 
 .auth-left {
-  flex: 1;
+  width: 100%;
+  max-width: 500px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -103,7 +106,6 @@ input, textarea, select {
   padding: 40px;
   position: relative;
   z-index: 2;
-  background: #FFFFFF;
 }
 
 .auth-right {
@@ -428,7 +430,7 @@ input, textarea, select {
   color: #FFFFFF;
 }
 
-.sidebar-nav { flex: 1; padding: 0 12px; }
+.sidebar-nav { flex: 1; padding: 0 12px; overflow-y: auto; min-height: 0; }
 
 .nav-section-label {
   font-size: 0.7rem;
@@ -941,8 +943,7 @@ input, textarea, select {
 
 /* ------------ Responsive ------------ */
 @media (max-width: 768px) {
-  .auth-container { flex-direction: column; }
-  .auth-right { display: none; }
+  .auth-left { padding: 24px; }
   .sidebar { width: 0; overflow: hidden; }
   .main-content { margin-left: 0; }
   .form-row { grid-template-columns: 1fr; }

@@ -1,13 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiBriefcase, FiFileText, FiBell, FiMapPin, FiClock, FiDollarSign, FiSend, FiMessageCircle, FiCheck } from 'react-icons/fi';
+import { FiBriefcase, FiFileText, FiBell, FiMapPin, FiClock, FiDollarSign, FiSend, FiMessageCircle, FiCheck, FiChevronDown } from 'react-icons/fi';
 import { HiOutlineSparkles } from 'react-icons/hi';
+import { LuLayoutDashboard, LuBriefcase, LuClipboardList, LuWallet, LuFolderKanban, LuMessageSquare, LuBell, LuCircleUser, LuCircleHelp, LuVideo, LuStar } from 'react-icons/lu';
 import toast from 'react-hot-toast';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
 import ChatPanel from '../components/ChatPanel';
 import { useAuth } from '../context/AuthContext';
-import { jobsAPI, applicationsAPI, notificationsAPI, dashboardAPI, authAPI, chatAPI, earningsAPI, freelancerProjectsAPI } from '../services/api';
+import { jobsAPI, applicationsAPI, notificationsAPI, dashboardAPI, authAPI, chatAPI, earningsAPI, freelancerProjectsAPI, supportAPI, interviewsAPI } from '../services/api';
 import { Line, Bar, Doughnut } from 'react-chartjs-2';
 import {
   Chart as ChartJS, CategoryScale, LinearScale, PointElement,
@@ -32,16 +33,20 @@ const FreelancerDashboard = () => {
   const [paymentData, setPaymentData] = useState({ hours_worked: '', description: '' });
   const [freelancerProjects, setFreelancerProjects] = useState([]);
   const [selectedFreelancerProject, setSelectedFreelancerProject] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [interviews, setInterviews] = useState([]);
 
   const navItems = [
-    { id: 'overview', label: 'Overview', icon: '📊' },
-    { id: 'jobs', label: 'Browse Jobs', icon: '💼' },
-    { id: 'applications', label: 'My Applications', icon: '📋', badge: myApplications.filter(a => a.status === 'pending').length },
-    { id: 'earnings', label: 'Earnings', icon: '💰' },
-    { id: 'projects', label: 'Projects', icon: '📁' },
-    { id: 'messages', label: 'Messages', icon: '💬' },
-    { id: 'notifications', label: 'Notifications', icon: '🔔', badge: notifications.filter(n => !n.is_read).length },
-    { id: 'profile', label: 'My Profile', icon: '👤' },
+    { id: 'overview', label: 'Overview', icon: <LuLayoutDashboard /> },
+    { id: 'jobs', label: 'Browse Jobs', icon: <LuBriefcase /> },
+    { id: 'applications', label: 'My Applications', icon: <LuClipboardList />, badge: myApplications.filter(a => a.status === 'pending').length },
+    { id: 'earnings', label: 'Earnings', icon: <LuWallet /> },
+    { id: 'interviews', label: 'Interviews', icon: <LuVideo /> },
+    { id: 'projects', label: 'Projects', icon: <LuFolderKanban /> },
+    { id: 'messages', label: 'Messages', icon: <LuMessageSquare /> },
+    { id: 'notifications', label: 'Notifications', icon: <LuBell />, badge: notifications.filter(n => !n.is_read).length },
+    { id: 'profile', label: 'My Profile', icon: <LuCircleUser /> },
+    { id: 'help', label: 'Help Center', icon: <LuCircleHelp /> },
   ];
 
   const fetchData = useCallback(async () => {
@@ -72,6 +77,10 @@ const FreelancerDashboard = () => {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    setSearchQuery('');
+  }, [activeTab]);
 
   const handleApply = async (jobId) => {
     try {
@@ -129,11 +138,23 @@ const FreelancerDashboard = () => {
     }
   }, []);
 
+  const fetchInterviews = useCallback(async () => {
+    try {
+      const res = await interviewsAPI.getAll();
+      setInterviews(res.data);
+    } catch (err) {
+      console.error('Error fetching interviews:', err);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeTab === 'projects') {
       fetchFreelancerProjects();
     }
-  }, [activeTab, fetchFreelancerProjects]);
+    if (activeTab === 'interviews') {
+      fetchInterviews();
+    }
+  }, [activeTab, fetchFreelancerProjects, fetchInterviews]);
 
   const handleToggleTask = async (taskId) => {
     try {
@@ -276,32 +297,48 @@ const FreelancerDashboard = () => {
     </motion.div>
   );
 
-  const renderJobs = () => (
-    <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
-      <div className="section-header">
-        <h2>All Available Jobs ({jobs.length})</h2>
-      </div>
-      <div className="jobs-grid">
-        {jobs.map((job) => (
-          <JobCard key={job.id} job={job} onApply={() => setApplyModal(job)} />
-        ))}
-        {jobs.length === 0 && (
-          <div className="empty-state">
-            <div className="empty-icon">🔍</div>
-            <h3>No jobs found</h3>
-            <p>Try adjusting your search filters</p>
-          </div>
-        )}
-      </div>
-    </motion.div>
-  );
+  const renderJobs = () => {
+    const q = searchQuery.toLowerCase();
+    const filtered = q ? jobs.filter(j =>
+      j.title?.toLowerCase().includes(q) ||
+      j.description?.toLowerCase().includes(q) ||
+      j.company_name?.toLowerCase().includes(q) ||
+      j.location?.toLowerCase().includes(q) ||
+      (j.required_skills || []).some(s => s.toLowerCase().includes(q))
+    ) : jobs;
+    return (
+      <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
+        <div className="section-header">
+          <h2>All Available Jobs ({filtered.length})</h2>
+        </div>
+        <div className="jobs-grid">
+          {filtered.map((job) => (
+            <JobCard key={job.id} job={job} onApply={() => setApplyModal(job)} />
+          ))}
+          {filtered.length === 0 && (
+            <div className="empty-state">
+              <div className="empty-icon">🔍</div>
+              <h3>No jobs found</h3>
+              <p>Try adjusting your search filters</p>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    );
+  };
 
-  const renderApplications = () => (
+  const renderApplications = () => {
+    const q = searchQuery.toLowerCase();
+    const filtered = q ? myApplications.filter(a =>
+      a.job_title?.toLowerCase().includes(q) ||
+      a.status?.toLowerCase().includes(q)
+    ) : myApplications;
+    return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
       <div className="section-header">
-        <h2>My Applications ({myApplications.length})</h2>
+        <h2>My Applications ({filtered.length})</h2>
       </div>
-      {myApplications.length > 0 ? (
+      {filtered.length > 0 ? (
         <div className="table-container">
           <table>
             <thead>
@@ -314,7 +351,7 @@ const FreelancerDashboard = () => {
               </tr>
             </thead>
             <tbody>
-              {myApplications.map((app) => (
+              {filtered.map((app) => (
                 <tr key={app.id}>
                   <td style={{ fontWeight: 600 }}>{app.job_title}</td>
                   <td style={{ color: '#6B7280' }}>{new Date(app.created_at).toLocaleDateString()}</td>
@@ -353,13 +390,20 @@ const FreelancerDashboard = () => {
         </div>
       )}
     </motion.div>
-  );
+    );
+  };
 
-  const renderNotifications = () => (
+  const renderNotifications = () => {
+    const q = searchQuery.toLowerCase();
+    const filtered = q ? notifications.filter(n =>
+      n.title?.toLowerCase().includes(q) ||
+      n.message?.toLowerCase().includes(q)
+    ) : notifications;
+    return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
       <div className="section-header">
         <h2>Notifications</h2>
-        {notifications.some(n => !n.is_read) && (
+        {filtered.some(n => !n.is_read) && (
           <button className="btn-secondary" onClick={async () => {
             await notificationsAPI.markAllRead();
             setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
@@ -369,7 +413,7 @@ const FreelancerDashboard = () => {
         )}
       </div>
       <div className="notifications-list">
-        {notifications.map((notif) => (
+        {filtered.map((notif) => (
           <motion.div
             key={notif.id}
             className={`notification-item ${!notif.is_read ? 'unread' : ''}`}
@@ -395,7 +439,7 @@ const FreelancerDashboard = () => {
             </div>
           </motion.div>
         ))}
-        {notifications.length === 0 && (
+        {filtered.length === 0 && (
           <div className="empty-state">
             <div className="empty-icon">🔔</div>
             <h3>No notifications</h3>
@@ -404,7 +448,8 @@ const FreelancerDashboard = () => {
         )}
       </div>
     </motion.div>
-  );
+    );
+  };
 
   const renderProfile = () => {
     const profile = user?.freelancer_profile || {};
@@ -430,6 +475,13 @@ const FreelancerDashboard = () => {
 
   // ─── Projects (Freelancer View) ─────────────────────────
   const renderProjects = () => {
+    const q = searchQuery.toLowerCase();
+    const filteredProjects = q ? freelancerProjects.filter(p =>
+      p.title?.toLowerCase().includes(q) ||
+      p.description?.toLowerCase().includes(q) ||
+      p.status?.toLowerCase().includes(q)
+    ) : freelancerProjects;
+
     if (selectedFreelancerProject) {
       const proj = selectedFreelancerProject;
       const myTasks = (proj.tasks || []).filter(t => t.assigned_to === user?.id);
@@ -531,10 +583,10 @@ const FreelancerDashboard = () => {
     return (
       <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
         <div className="section-header">
-          <h2>My Projects ({freelancerProjects.length})</h2>
+          <h2>My Projects ({filteredProjects.length})</h2>
         </div>
         <div className="project-list">
-          {freelancerProjects.map(project => {
+          {filteredProjects.map(project => {
             const myTaskCount = (project.tasks || []).filter(t => t.assigned_to === user?.id).length;
             const myCompletedCount = (project.tasks || []).filter(t => t.assigned_to === user?.id && t.is_completed).length;
             return (
@@ -568,7 +620,7 @@ const FreelancerDashboard = () => {
               </motion.div>
             );
           })}
-          {freelancerProjects.length === 0 && (
+          {filteredProjects.length === 0 && (
             <div className="empty-state">
               <div className="empty-icon">📁</div>
               <h3>No projects yet</h3>
@@ -582,6 +634,13 @@ const FreelancerDashboard = () => {
 
   const renderEarnings = () => {
     const acceptedApps = myApplications.filter(a => a.status === 'accepted');
+    const q = searchQuery.toLowerCase();
+    const filteredEarnings = q ? earnings.filter(e =>
+      e.job_title?.toLowerCase().includes(q) ||
+      e.recruiter_name?.toLowerCase().includes(q) ||
+      e.status?.toLowerCase().includes(q) ||
+      e.description?.toLowerCase().includes(q)
+    ) : earnings;
     return (
       <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
         {/* Earnings Stats Cards */}
@@ -646,9 +705,9 @@ const FreelancerDashboard = () => {
 
         {/* Earnings History Table */}
         <div className="section-header">
-          <h2>Transaction History ({earnings.length})</h2>
+          <h2>Transaction History ({filteredEarnings.length})</h2>
         </div>
-        {earnings.length > 0 ? (
+        {filteredEarnings.length > 0 ? (
           <div className="table-container">
             <table>
               <thead>
@@ -662,7 +721,7 @@ const FreelancerDashboard = () => {
                 </tr>
               </thead>
               <tbody>
-                {earnings.map((earning) => (
+              {filteredEarnings.map((earning) => (
                   <tr key={earning.id}>
                     <td style={{ fontWeight: 600 }}>{earning.job_title}</td>
                     <td style={{ color: '#6B7280' }}>{earning.recruiter_name}</td>
@@ -745,16 +804,174 @@ const FreelancerDashboard = () => {
     );
   };
 
+  // ─── Interviews ───────────────────────────
+  const renderInterviews = () => {
+    const filtered = interviews.filter(iv =>
+      !searchQuery ||
+      iv.recruiter_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      iv.job_title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      iv.status?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+
+    const upcoming = filtered.filter(iv => iv.status === 'scheduled');
+    const completed = filtered.filter(iv => iv.status === 'completed');
+    const cancelled = filtered.filter(iv => iv.status === 'cancelled');
+
+    const statusColor = { scheduled: '#3B82F6', completed: '#10B981', cancelled: '#EF4444' };
+    const typeLabel = { video: 'Video Call', phone: 'Phone Call', in_person: 'In Person' };
+
+    const pageVariants = {
+      initial: { opacity: 0, y: 20 },
+      animate: { opacity: 1, y: 0, transition: { duration: 0.4 } },
+      exit: { opacity: 0, y: -20 },
+    };
+
+    return (
+      <motion.div key="interviews" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+        <div className="stats-grid" style={{ marginBottom: 24 }}>
+          {[
+            { label: 'Upcoming', value: upcoming.length, color: '#3B82F6' },
+            { label: 'Completed', value: completed.length, color: '#10B981' },
+            { label: 'Cancelled', value: cancelled.length, color: '#EF4444' },
+            { label: 'Total', value: interviews.length, color: '#2EC4B6' },
+          ].map((s, i) => (
+            <div key={i} className="stat-card">
+              <p style={{ color: '#6B7280', fontSize: '0.85rem' }}>{s.label}</p>
+              <h3 style={{ color: s.color }}>{s.value}</h3>
+            </div>
+          ))}
+        </div>
+
+        {upcoming.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Upcoming Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {upcoming.map(iv => (
+                <div key={iv.id} className="card" style={{ padding: 20 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                    <h4 style={{ fontWeight: 600, margin: 0, fontSize: '1.05rem' }}>{iv.job_title}</h4>
+                    <span style={{
+                      padding: '3px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600,
+                      background: `${statusColor[iv.status]}15`, color: statusColor[iv.status],
+                    }}>
+                      {iv.status}
+                    </span>
+                  </div>
+                  <p style={{ color: '#6B7280', fontSize: '0.9rem', margin: '4px 0' }}>
+                    Recruiter: {iv.recruiter_name}
+                  </p>
+                  <p style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, fontSize: '0.85rem', color: '#6B7280', alignItems: 'center' }}>
+                    <FiClock size={14} style={{ flexShrink: 0 }} />
+                    <span>{new Date(iv.scheduled_at).toLocaleDateString()} at {new Date(iv.scheduled_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                    <span> · {iv.duration_minutes} min · {typeLabel[iv.interview_type] || iv.interview_type}</span>
+                  </p>
+                  {iv.notes && (
+                    <p style={{ color: '#6B7280', fontSize: '0.85rem', marginTop: 8, fontStyle: 'italic' }}>
+                      {iv.notes}
+                    </p>
+                  )}
+                  {iv.meeting_link && (
+                    <a href={iv.meeting_link} target="_blank" rel="noopener noreferrer"
+                      style={{
+                        marginTop: 10, padding: '8px 18px', fontSize: '0.85rem', textDecoration: 'none',
+                        display: 'inline-flex', alignItems: 'center', gap: 6, width: 'fit-content',
+                        background: 'var(--gradient-primary)', color: '#fff', borderRadius: 8, fontWeight: 600,
+                      }}>
+                      <LuVideo size={15} /> Join Meeting
+                    </a>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {completed.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Completed Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {completed.map(iv => (
+                <div key={iv.id} className="card" style={{ padding: 20 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                    <h4 style={{ fontWeight: 600, margin: 0, fontSize: '1.05rem' }}>{iv.job_title}</h4>
+                    <span style={{
+                      padding: '3px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600,
+                      background: '#10B98115', color: '#10B981',
+                    }}>
+                      completed
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: '0.85rem', color: '#6B7280', alignItems: 'center', margin: '4px 0' }}>
+                    <span>Recruiter: {iv.recruiter_name}</span>
+                    <span>&middot; {new Date(iv.scheduled_at).toLocaleDateString()}</span>
+                  </div>
+                  {iv.feedback && (
+                    <div style={{ marginTop: 10, padding: 12, background: '#F0FDF4', borderRadius: 8 }}>
+                      <p style={{ fontSize: '0.85rem', fontWeight: 600, color: '#065F46', marginBottom: 4 }}>Feedback</p>
+                      <p style={{ fontSize: '0.85rem', color: '#065F46', margin: 0 }}>{iv.feedback}</p>
+                      {iv.rating && (
+                        <div style={{ display: 'flex', gap: 2, marginTop: 6 }}>
+                          {[1, 2, 3, 4, 5].map(s => (
+                            <LuStar key={s} size={14} style={{ color: s <= iv.rating ? '#F59E0B' : '#D1D5DB', fill: s <= iv.rating ? '#F59E0B' : 'none' }} />
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {cancelled.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Cancelled Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {cancelled.map(iv => (
+                <div key={iv.id} className="card" style={{ padding: 20, opacity: 0.7 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+                    <h4 style={{ fontWeight: 600, margin: 0, fontSize: '1.05rem' }}>{iv.job_title}</h4>
+                    <span style={{
+                      padding: '3px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600,
+                      background: '#EF444415', color: '#EF4444',
+                    }}>
+                      cancelled
+                    </span>
+                  </div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, fontSize: '0.85rem', color: '#6B7280', alignItems: 'center' }}>
+                    <span>Recruiter: {iv.recruiter_name}</span>
+                    <span>&middot; Was scheduled for {new Date(iv.scheduled_at).toLocaleDateString()}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        )}
+
+        {interviews.length === 0 && (
+          <div className="empty-state">
+            <div className="empty-icon"><LuVideo size={40} /></div>
+            <h3>No Interviews Yet</h3>
+            <p>Your scheduled interviews will appear here when recruiters schedule them</p>
+          </div>
+        )}
+      </motion.div>
+    );
+  };
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview': return renderOverview();
       case 'jobs': return renderJobs();
       case 'applications': return renderApplications();
       case 'earnings': return renderEarnings();
+      case 'interviews': return renderInterviews();
       case 'projects': return renderProjects();
       case 'messages': return <ChatPanel />;
       case 'notifications': return renderNotifications();
       case 'profile': return renderProfile();
+      case 'help': return <FreelancerHelpCenter />;
       default: return renderOverview();
     }
   };
@@ -781,6 +998,9 @@ const FreelancerDashboard = () => {
           subtitle={activeTab === 'overview' ? 'Here\'s what\'s happening with your career' : undefined}
           unreadCount={unreadCount}
           onNotificationClick={() => setActiveTab('notifications')}
+          onProfileClick={() => setActiveTab('profile')}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
         />
         <div className="page-content">
           <AnimatePresence mode="wait">
@@ -1105,6 +1325,88 @@ const ProfileForm = ({ user, profile, onSave }) => {
         </button>
       </div>
     </div>
+  );
+};
+
+// ─── Help Center Component (Freelancer) ─────────
+const FreelancerHelpCenter = () => {
+  const [openFaq, setOpenFaq] = useState(null);
+  const [supportForm, setSupportForm] = useState({ subject: '', message: '' });
+  const [sending, setSending] = useState(false);
+
+  const faqs = [
+    { q: 'How do I find and apply for jobs?', a: 'Go to "Browse Jobs" in the sidebar to see all available jobs. Click "Apply Now" on any job, enter your proposed rate and cover letter, then submit.' },
+    { q: 'How do I track my applications?', a: 'Navigate to "My Applications" to see all your submitted applications along with their current status (pending, accepted, or rejected).' },
+    { q: 'How do payments work?', a: 'Once your application is accepted, go to "Earnings" to log hours worked and request payment. The recruiter will review and approve your payment request.' },
+    { q: 'How do I view my projects?', a: 'Go to the "Projects" tab to see all projects assigned to you. Click on a project to view tasks, meetings, and progress details.' },
+    { q: 'How can I contact support?', a: 'Use the support form below to submit a request. Our team typically responds within 24 hours.' },
+  ];
+
+  const handleSubmitSupport = async (e) => {
+    e.preventDefault();
+    if (!supportForm.subject || !supportForm.message) { toast.error('Please fill all fields'); return; }
+    setSending(true);
+    try {
+      await supportAPI.create(supportForm);
+      toast.success('Support request submitted!');
+      setSupportForm({ subject: '', message: '' });
+    } catch (err) {
+      toast.error('Failed to submit');
+    } finally {
+      setSending(false);
+    }
+  };
+
+  return (
+    <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+      <h2 style={{ marginBottom: 24 }}>Help Center</h2>
+
+      <div className="card" style={{ padding: 24, marginBottom: 24 }}>
+        <h3 style={{ marginBottom: 16, fontSize: '1.1rem' }}>Frequently Asked Questions</h3>
+        <div className="faq-list">
+          {faqs.map((faq, i) => (
+            <div key={i} className="faq-item">
+              <div className="faq-header" onClick={() => setOpenFaq(openFaq === i ? null : i)}>
+                <span>{faq.q}</span>
+                <span className={`faq-arrow ${openFaq === i ? 'open' : ''}`}><FiChevronDown /></span>
+              </div>
+              <AnimatePresence>
+                {openFaq === i && (
+                  <motion.div
+                    className="faq-body"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: 'auto', opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.2 }}
+                  >
+                    {faq.a}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card" style={{ padding: 24, maxWidth: 600 }}>
+        <h3 style={{ marginBottom: 16, fontSize: '1.1rem' }}>Contact Support</h3>
+        <form onSubmit={handleSubmitSupport}>
+          <div className="form-group">
+            <label>Subject</label>
+            <input value={supportForm.subject} onChange={e => setSupportForm({ ...supportForm, subject: e.target.value })} placeholder="Brief description of your issue" />
+          </div>
+          <div className="form-group">
+            <label>Message</label>
+            <textarea rows={4} value={supportForm.message} onChange={e => setSupportForm({ ...supportForm, message: e.target.value })} placeholder="Describe your issue in detail..."
+              style={{ width: '100%', padding: '14px 16px', background: '#F5F7FA', border: '1.5px solid #E5E7EB', borderRadius: '12px', color: '#1A1A2E', fontSize: '0.95rem', resize: 'vertical' }}
+            />
+          </div>
+          <motion.button type="submit" className="btn-primary" disabled={sending} whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }} style={{ width: 'auto', padding: '10px 24px' }}>
+            {sending ? 'Sending...' : 'Submit Request'}
+          </motion.button>
+        </form>
+      </div>
+    </motion.div>
   );
 };
 

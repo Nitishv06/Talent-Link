@@ -127,6 +127,9 @@ class Notification(models.Model):
         ('application_rejected', 'Application Rejected'),
         ('new_job', 'New Job Posted'),
         ('message', 'Message'),
+        ('interview_scheduled', 'Interview Scheduled'),
+        ('interview_cancelled', 'Interview Cancelled'),
+        ('interview_completed', 'Interview Completed'),
     )
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')
     notification_type = models.CharField(max_length=30, choices=NOTIFICATION_TYPES)
@@ -283,3 +286,35 @@ class Earning(models.Model):
 
     def __str__(self):
         return f"{self.freelancer.username} - ${self.amount} ({self.status})"
+
+
+class Interview(models.Model):
+    STATUS_CHOICES = (
+        ('scheduled', 'Scheduled'),
+        ('completed', 'Completed'),
+        ('cancelled', 'Cancelled'),
+    )
+    application = models.ForeignKey(Application, on_delete=models.CASCADE, related_name='interviews')
+    job = models.ForeignKey(Job, on_delete=models.CASCADE, related_name='interviews')
+    freelancer = models.ForeignKey(User, on_delete=models.CASCADE, related_name='interviews_as_candidate')
+    recruiter = models.ForeignKey(User, on_delete=models.CASCADE, related_name='interviews_as_interviewer')
+    scheduled_at = models.DateTimeField()
+    duration_minutes = models.IntegerField(default=30)
+    interview_type = models.CharField(max_length=30, default='video', choices=(
+        ('video', 'Video Call'),
+        ('phone', 'Phone Call'),
+        ('in_person', 'In Person'),
+    ))
+    meeting_link = models.URLField(blank=True, default='')
+    notes = models.TextField(blank=True, default='')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='scheduled')
+    feedback = models.TextField(blank=True, default='')
+    rating = models.IntegerField(null=True, blank=True)  # 1-5
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['scheduled_at']
+
+    def __str__(self):
+        return f"Interview: {self.freelancer.username} for {self.job.title} on {self.scheduled_at}"

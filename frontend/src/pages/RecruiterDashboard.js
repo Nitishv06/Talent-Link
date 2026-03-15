@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiBriefcase, FiUsers, FiBell, FiPlus, FiTrash2, FiCheck, FiX, FiEye, FiMessageCircle, FiChevronDown } from 'react-icons/fi';
+import { FiBriefcase, FiUsers, FiBell, FiPlus, FiTrash2, FiCheck, FiX, FiEye, FiMessageCircle, FiChevronDown, FiClock } from 'react-icons/fi';
+import { LuLayoutDashboard, LuBriefcase, LuCirclePlus, LuFolderKanban, LuMessageSquare, LuCreditCard, LuBell, LuBuilding2, LuCircleHelp, LuVideo, LuCalendarClock, LuStar } from 'react-icons/lu';
 import toast from 'react-hot-toast';
 import Sidebar from '../components/Sidebar';
 import Topbar from '../components/Topbar';
@@ -8,7 +9,7 @@ import ChatPanel from '../components/ChatPanel';
 import { useAuth } from '../context/AuthContext';
 import {
   jobsAPI, applicationsAPI, notificationsAPI, dashboardAPI, authAPI, chatAPI,
-  projectsAPI, recruiterPaymentsAPI, supportAPI, freelancersAPI
+  projectsAPI, recruiterPaymentsAPI, supportAPI, freelancersAPI, interviewsAPI
 } from '../services/api';
 import { Line, Bar } from 'react-chartjs-2';
 import {
@@ -36,26 +37,28 @@ const RecruiterDashboard = () => {
   // Payments state
   const [paymentSummary, setPaymentSummary] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [paymentRequests, setPaymentRequests] = useState([]);
+  const [searchQuery, setSearchQuery] = useState('');
 
-  // Settings state
-  const [settings, setSettings] = useState({
-    emailNotifications: true,
-    projectUpdates: true,
-    newMessages: true,
-    weeklyReport: false,
+  // Interviews state
+  const [interviews, setInterviews] = useState([]);
+  const [scheduleModal, setScheduleModal] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState({
+    scheduled_at: '', duration_minutes: 30, interview_type: 'video', meeting_link: '', notes: ''
   });
+  const [interviewLoading, setInterviewLoading] = useState(false);
 
   const navItems = [
-    { id: 'overview', label: 'Dashboard', icon: '📊' },
-    { id: 'my-jobs', label: 'Job Listings', icon: '💼' },
-    { id: 'create-job', label: 'Post a Job', icon: '➕' },
-    { id: 'projects', label: 'Projects', icon: '📁' },
-    { id: 'messages', label: 'Messages', icon: '💬' },
-    { id: 'payments', label: 'Payments', icon: '💳' },
-    { id: 'notifications', label: 'Notifications', icon: '🔔', badge: notifications.filter(n => !n.is_read).length },
-    { id: 'profile', label: 'Company Profile', icon: '🏢' },
-    { id: 'settings', label: 'Settings', icon: '⚙️' },
-    { id: 'help', label: 'Help Center', icon: '❓' },
+    { id: 'overview', label: 'Dashboard', icon: <LuLayoutDashboard /> },
+    { id: 'my-jobs', label: 'Job Listings', icon: <LuBriefcase /> },
+    { id: 'create-job', label: 'Post a Job', icon: <LuCirclePlus /> },
+    { id: 'interviews', label: 'Interviews', icon: <LuVideo /> },
+    { id: 'projects', label: 'Projects', icon: <LuFolderKanban /> },
+    { id: 'messages', label: 'Messages', icon: <LuMessageSquare /> },
+    { id: 'payments', label: 'Payments', icon: <LuCreditCard /> },
+    { id: 'notifications', label: 'Notifications', icon: <LuBell />, badge: notifications.filter(n => !n.is_read).length },
+    { id: 'profile', label: 'Company Profile', icon: <LuBuilding2 /> },
+    { id: 'help', label: 'Help Center', icon: <LuCircleHelp /> },
   ];
 
   const fetchData = useCallback(async () => {
@@ -91,14 +94,25 @@ const RecruiterDashboard = () => {
 
   const fetchPayments = useCallback(async () => {
     try {
-      const [summaryRes, txRes] = await Promise.all([
+      const [summaryRes, txRes, reqRes] = await Promise.all([
         recruiterPaymentsAPI.getSummary(),
         recruiterPaymentsAPI.getTransactions(),
+        recruiterPaymentsAPI.getRequests(),
       ]);
       setPaymentSummary(summaryRes.data);
       setTransactions(txRes.data);
+      setPaymentRequests(reqRes.data);
     } catch (err) {
       console.error('Error fetching payments:', err);
+    }
+  }, []);
+
+  const fetchInterviews = useCallback(async () => {
+    try {
+      const res = await interviewsAPI.getAll();
+      setInterviews(res.data);
+    } catch (err) {
+      console.error('Error fetching interviews:', err);
     }
   }, []);
 
@@ -107,9 +121,14 @@ const RecruiterDashboard = () => {
   }, [fetchData]);
 
   useEffect(() => {
+    setSearchQuery('');
+  }, [activeTab]);
+
+  useEffect(() => {
     if (activeTab === 'projects') fetchProjects();
     if (activeTab === 'payments') fetchPayments();
-  }, [activeTab, fetchProjects, fetchPayments]);
+    if (activeTab === 'interviews') fetchInterviews();
+  }, [activeTab, fetchProjects, fetchPayments, fetchInterviews]);
 
   const handleViewApplications = async (jobId) => {
     try {
@@ -160,6 +179,61 @@ const RecruiterDashboard = () => {
       toast.success('Profile updated!');
     } catch (err) {
       toast.error('Failed to update profile');
+    }
+  };
+
+  const handleScheduleInterview = async (e) => {
+    e.preventDefault();
+    if (!scheduleForm.scheduled_at) { toast.error('Please select date and time'); return; }
+    setInterviewLoading(true);
+    try {
+      await interviewsAPI.schedule({
+        application_id: scheduleModal.id,
+        scheduled_at: scheduleForm.scheduled_at,
+        duration_minutes: scheduleForm.duration_minutes,
+        interview_type: scheduleForm.interview_type,
+        meeting_link: scheduleForm.meeting_link,
+        notes: scheduleForm.notes,
+      });
+      toast.success('Interview scheduled!');
+      setScheduleModal(null);
+      setScheduleForm({ scheduled_at: '', duration_minutes: 30, interview_type: 'video', meeting_link: '', notes: '' });
+      fetchInterviews();
+      if (viewAppsModal) {
+        const res = await applicationsAPI.getJobApplications(viewAppsModal);
+        setJobApplications(res.data);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to schedule interview');
+    } finally {
+      setInterviewLoading(false);
+    }
+  };
+
+  const handleUpdateInterview = async (id, data) => {
+    console.log('handleUpdateInterview called:', { id, data });
+    try {
+      const res = await interviewsAPI.update(id, data);
+      console.log('Update interview success:', res.data);
+      toast.success('Interview updated!');
+      fetchInterviews();
+    } catch (err) {
+      console.error('Update interview error:', err.response?.status, err.response?.data, err.message);
+      toast.error(err.response?.data?.error || 'Failed to update interview');
+    }
+  };
+
+  const handleDeleteInterview = async (id) => {
+    console.log('handleDeleteInterview called:', { id });
+    if (!window.confirm('Delete this interview?')) return;
+    try {
+      const res = await interviewsAPI.delete(id);
+      console.log('Delete interview success:', res.data);
+      toast.success('Interview deleted');
+      fetchInterviews();
+    } catch (err) {
+      console.error('Delete interview error:', err.response?.status, err.response?.data, err.message);
+      toast.error(err.response?.data?.error || 'Failed to delete interview');
     }
   };
 
@@ -286,15 +360,22 @@ const RecruiterDashboard = () => {
   };
 
   // ─── My Jobs ───────────────────────────────
-  const renderMyJobs = () => (
+  const renderMyJobs = () => {
+    const q = searchQuery.toLowerCase();
+    const filtered = q ? myJobs.filter(j =>
+      j.title?.toLowerCase().includes(q) ||
+      j.job_type?.toLowerCase().includes(q) ||
+      j.status?.toLowerCase().includes(q)
+    ) : myJobs;
+    return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
       <div className="section-header">
-        <h2>My Job Posts ({myJobs.length})</h2>
+        <h2>My Job Posts ({filtered.length})</h2>
         <button className="btn-primary" style={{ width: 'auto', padding: '10px 24px', fontSize: '0.9rem' }} onClick={() => setActiveTab('create-job')}>
           <FiPlus style={{ marginRight: 6 }} /> New Job
         </button>
       </div>
-      {myJobs.length > 0 ? (
+      {filtered.length > 0 ? (
         <div className="table-container">
           <table>
             <thead>
@@ -308,7 +389,7 @@ const RecruiterDashboard = () => {
               </tr>
             </thead>
             <tbody>
-              {myJobs.map((job) => (
+              {filtered.map((job) => (
                 <tr key={job.id}>
                   <td style={{ fontWeight: 600 }}>{job.title}</td>
                   <td style={{ color: '#6B7280', textTransform: 'capitalize' }}>{job.job_type?.replace('_', ' ')}</td>
@@ -338,12 +419,20 @@ const RecruiterDashboard = () => {
         </div>
       )}
     </motion.div>
-  );
+    );
+  };
 
   const renderCreateJob = () => <CreateJobForm onSuccess={() => { fetchData(); setActiveTab('my-jobs'); }} />;
 
   // ─── Projects ──────────────────────────────
   const renderProjects = () => {
+    const q = searchQuery.toLowerCase();
+    const filteredProjects = q ? projects.filter(p =>
+      p.title?.toLowerCase().includes(q) ||
+      p.description?.toLowerCase().includes(q) ||
+      p.status?.toLowerCase().includes(q)
+    ) : projects;
+
     if (selectedProject) {
       return <ProjectDetailView project={selectedProject} freelancers={freelancers} onBack={() => { setSelectedProject(null); fetchProjects(); }} />;
     }
@@ -351,13 +440,13 @@ const RecruiterDashboard = () => {
     return (
       <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
         <div className="section-header">
-          <h2>Projects ({projects.length})</h2>
+          <h2>Projects ({filteredProjects.length})</h2>
           <button className="btn-primary" style={{ width: 'auto', padding: '10px 24px', fontSize: '0.9rem' }} onClick={() => setSelectedProject('new')}>
             <FiPlus style={{ marginRight: 6 }} /> New Project
           </button>
         </div>
         <div className="project-list">
-          {projects.map(project => (
+          {filteredProjects.map(project => (
             <motion.div
               key={project.id}
               className="project-item"
@@ -379,7 +468,7 @@ const RecruiterDashboard = () => {
               </div>
             </motion.div>
           ))}
-          {projects.length === 0 && (
+          {filteredProjects.length === 0 && (
             <div className="empty-state">
               <div className="empty-icon">📁</div>
               <h3>No projects yet</h3>
@@ -392,7 +481,38 @@ const RecruiterDashboard = () => {
   };
 
   // ─── Payments ──────────────────────────────
-  const renderPayments = () => (
+  const handleApprovePayment = async (id) => {
+    try {
+      await recruiterPaymentsAPI.approveRequest(id);
+      toast.success('Payment approved!');
+      fetchPayments();
+    } catch (err) {
+      toast.error('Failed to approve payment');
+    }
+  };
+
+  const handleRejectPayment = async (id) => {
+    try {
+      await recruiterPaymentsAPI.rejectRequest(id);
+      toast.success('Payment request rejected');
+      fetchPayments();
+    } catch (err) {
+      toast.error('Failed to reject payment');
+    }
+  };
+
+  const renderPayments = () => {
+    const q = searchQuery.toLowerCase();
+    const filteredRequests = q ? paymentRequests.filter(r =>
+      r.freelancer_name?.toLowerCase().includes(q) ||
+      r.job_title?.toLowerCase().includes(q) ||
+      r.description?.toLowerCase().includes(q)
+    ) : paymentRequests;
+    const filteredTransactions = q ? transactions.filter(t =>
+      t.description?.toLowerCase().includes(q) ||
+      t.status?.toLowerCase().includes(q)
+    ) : transactions;
+    return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
       <div className="payment-cards">
         <div className="payment-card">
@@ -412,11 +532,54 @@ const RecruiterDashboard = () => {
         </div>
       </div>
 
+      {/* Payment Requests Section */}
+      <div className="transaction-panel" style={{ marginBottom: 24 }}>
+        <h3 style={{ marginBottom: 16 }}>Payment Requests {filteredRequests.length > 0 && <span style={{ background: '#FEF3C7', color: '#D97706', padding: '2px 10px', borderRadius: 12, fontSize: '0.8rem', marginLeft: 8 }}>{filteredRequests.length} pending</span>}</h3>
+        {filteredRequests.length > 0 ? (
+          <div className="transaction-list">
+            {filteredRequests.map(req => (
+              <div key={req.id} className="transaction-item" style={{ alignItems: 'center' }}>
+                <div style={{ flex: 1 }}>
+                  <div className="tx-desc" style={{ fontWeight: 600 }}>{req.freelancer_name}</div>
+                  <div className="tx-date">{req.job_title} · {req.hours_worked}h · {req.description}</div>
+                  <div className="tx-date">{new Date(req.created_at).toLocaleDateString()}</div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#1F2937', marginRight: 8 }}>${parseFloat(req.amount).toLocaleString()}</span>
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => handleApprovePayment(req.id)}
+                    style={{ padding: '6px 16px', background: '#2EC4B6', color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <FiCheck /> Approve
+                  </motion.button>
+                  <motion.button
+                    whileHover={{ scale: 1.05 }}
+                    whileTap={{ scale: 0.95 }}
+                    onClick={() => handleRejectPayment(req.id)}
+                    style={{ padding: '6px 16px', background: '#FEE2E2', color: '#DC2626', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600, fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 4 }}
+                  >
+                    <FiX /> Reject
+                  </motion.button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="empty-state" style={{ padding: 30 }}>
+            <div className="empty-icon">✅</div>
+            <h3>No pending requests</h3>
+            <p>All payment requests have been handled</p>
+          </div>
+        )}
+      </div>
+
       <div className="transaction-panel">
         <h3>Transaction History</h3>
-        {transactions.length > 0 ? (
+        {filteredTransactions.length > 0 ? (
           <div className="transaction-list">
-            {transactions.map(tx => (
+            {filteredTransactions.map(tx => (
               <div key={tx.id} className="transaction-item">
                 <div>
                   <div className="tx-desc">{tx.description || 'Payment'}</div>
@@ -437,14 +600,21 @@ const RecruiterDashboard = () => {
         )}
       </div>
     </motion.div>
-  );
+    );
+  };
 
   // ─── Notifications ─────────────────────────
-  const renderNotifications = () => (
+  const renderNotifications = () => {
+    const q = searchQuery.toLowerCase();
+    const filtered = q ? notifications.filter(n =>
+      n.title?.toLowerCase().includes(q) ||
+      n.message?.toLowerCase().includes(q)
+    ) : notifications;
+    return (
     <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
       <div className="section-header">
         <h2>Notifications</h2>
-        {notifications.some(n => !n.is_read) && (
+        {filtered.some(n => !n.is_read) && (
           <button className="btn-secondary" onClick={async () => {
             await notificationsAPI.markAllRead();
             setNotifications(prev => prev.map(n => ({ ...n, is_read: true })));
@@ -454,7 +624,7 @@ const RecruiterDashboard = () => {
         )}
       </div>
       <div className="notifications-list">
-        {notifications.map((notif) => (
+        {filtered.map((notif) => (
           <motion.div
             key={notif.id}
             className={`notification-item ${!notif.is_read ? 'unread' : ''}`}
@@ -472,7 +642,7 @@ const RecruiterDashboard = () => {
             </div>
           </motion.div>
         ))}
-        {notifications.length === 0 && (
+        {filtered.length === 0 && (
           <div className="empty-state">
             <div className="empty-icon">🔔</div>
             <h3>No notifications</h3>
@@ -481,7 +651,8 @@ const RecruiterDashboard = () => {
         )}
       </div>
     </motion.div>
-  );
+    );
+  };
 
   // ─── Profile ───────────────────────────────
   const renderProfile = () => {
@@ -505,57 +676,105 @@ const RecruiterDashboard = () => {
     );
   };
 
-  // ─── Settings ──────────────────────────────
-  const renderSettings = () => (
-    <motion.div variants={pageVariants} initial="initial" animate="animate" exit="exit">
-      <h2 style={{ marginBottom: 24 }}>Settings</h2>
+  // ─── Interviews ───────────────────────────
+  const renderInterviews = () => {
+    const filtered = interviews.filter(iv =>
+      !searchQuery || 
+      iv.freelancer_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      iv.job_title?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      iv.status?.toLowerCase().includes(searchQuery.toLowerCase())
+    );
 
-      <div className="settings-section">
-        <h3>Notification Preferences</h3>
-        {[
-          { key: 'emailNotifications', label: 'Email Notifications', desc: 'Receive email updates about your account' },
-          { key: 'projectUpdates', label: 'Project Updates', desc: 'Get notified about project milestones' },
-          { key: 'newMessages', label: 'New Messages', desc: 'Alert when you receive a new message' },
-          { key: 'weeklyReport', label: 'Weekly Report', desc: 'Receive weekly summary of activity' },
-        ].map(item => (
-          <div className="settings-row" key={item.key}>
-            <div>
-              <label>{item.label}</label>
-              <p>{item.desc}</p>
+    const upcoming = filtered.filter(iv => iv.status === 'scheduled');
+    const completed = filtered.filter(iv => iv.status === 'completed');
+    const cancelled = filtered.filter(iv => iv.status === 'cancelled');
+
+    const statusColor = { scheduled: '#3B82F6', completed: '#10B981', cancelled: '#EF4444' };
+    const typeLabel = { video: 'Video Call', phone: 'Phone Call', in_person: 'In Person' };
+
+    return (
+      <motion.div key="interviews" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+        <div className="stats-grid" style={{ marginBottom: 24 }}>
+          {[
+            { label: 'Upcoming', value: upcoming.length, color: '#3B82F6' },
+            { label: 'Completed', value: completed.length, color: '#10B981' },
+            { label: 'Cancelled', value: cancelled.length, color: '#EF4444' },
+            { label: 'Total', value: interviews.length, color: '#2EC4B6' },
+          ].map((s, i) => (
+            <div key={i} className="stat-card">
+              <p style={{ color: '#6B7280', fontSize: '0.85rem' }}>{s.label}</p>
+              <h3 style={{ color: s.color }}>{s.value}</h3>
             </div>
-            <button
-              className={`toggle-switch ${settings[item.key] ? 'active' : ''}`}
-              onClick={() => setSettings(s => ({ ...s, [item.key]: !s[item.key] }))}
-            />
-          </div>
-        ))}
-      </div>
-
-      <div className="settings-section">
-        <h3>Account Settings</h3>
-        <div className="settings-row">
-          <div>
-            <label>Email Address</label>
-            <p>{user?.email}</p>
-          </div>
-          <button className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>Change</button>
+          ))}
         </div>
-        <div className="settings-row">
-          <div>
-            <label>Password</label>
-            <p>Last changed: Never</p>
-          </div>
-          <button className="btn-secondary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>Update</button>
-        </div>
-      </div>
 
-      <div className="danger-zone">
-        <h3>Danger Zone</h3>
-        <p>Once you delete your account, there is no going back. Please be certain.</p>
-        <button className="btn-danger-outline">Delete Account</button>
-      </div>
-    </motion.div>
-  );
+        {upcoming.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Upcoming Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {upcoming.map(iv => (
+                <InterviewCard
+                  key={iv.id}
+                  interview={iv}
+                  statusColor={statusColor}
+                  typeLabel={typeLabel}
+                  onUpdate={handleUpdateInterview}
+                  onDelete={handleDeleteInterview}
+                  isRecruiter
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {completed.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Completed Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {completed.map(iv => (
+                <InterviewCard
+                  key={iv.id}
+                  interview={iv}
+                  statusColor={statusColor}
+                  typeLabel={typeLabel}
+                  onUpdate={handleUpdateInterview}
+                  onDelete={handleDeleteInterview}
+                  isRecruiter
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {cancelled.length > 0 && (
+          <>
+            <h3 style={{ fontSize: '1.1rem', marginBottom: 12 }}>Cancelled Interviews</h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 24 }}>
+              {cancelled.map(iv => (
+                <InterviewCard
+                  key={iv.id}
+                  interview={iv}
+                  statusColor={statusColor}
+                  typeLabel={typeLabel}
+                  onUpdate={handleUpdateInterview}
+                  onDelete={handleDeleteInterview}
+                  isRecruiter
+                />
+              ))}
+            </div>
+          </>
+        )}
+
+        {interviews.length === 0 && (
+          <div className="empty-state">
+            <div className="empty-icon"><LuVideo size={40} /></div>
+            <h3>No Interviews Yet</h3>
+            <p>Schedule interviews from the Job Listings tab by viewing applications</p>
+          </div>
+        )}
+      </motion.div>
+    );
+  };
 
   // ─── Help Center ───────────────────────────
   const renderHelp = () => <HelpCenter />;
@@ -565,12 +784,12 @@ const RecruiterDashboard = () => {
       case 'overview': return renderOverview();
       case 'my-jobs': return renderMyJobs();
       case 'create-job': return renderCreateJob();
+      case 'interviews': return renderInterviews();
       case 'projects': return renderProjects();
       case 'messages': return <ChatPanel />;
       case 'payments': return renderPayments();
       case 'notifications': return renderNotifications();
       case 'profile': return renderProfile();
-      case 'settings': return renderSettings();
       case 'help': return renderHelp();
       default: return renderOverview();
     }
@@ -600,6 +819,9 @@ const RecruiterDashboard = () => {
           onNotificationClick={() => setActiveTab('notifications')}
           actionLabel="Post New Job"
           onActionClick={() => setActiveTab('create-job')}
+          onProfileClick={() => setActiveTab('profile')}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
         />
         <div className="page-content">
           <AnimatePresence mode="wait">
@@ -654,7 +876,7 @@ const RecruiterDashboard = () => {
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
                           <span className={`job-status-badge badge-${app.status}`}>{app.status}</span>
-                          {app.status === 'pending' && (
+                          {(app.status === 'pending' || app.status === 'reviewed') && (
                             <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
                               <button className="btn-success" style={{ padding: '6px 14px', fontSize: '0.8rem' }} onClick={() => handleUpdateAppStatus(app.id, 'accepted')}>
                                 <FiCheck style={{ marginRight: 4 }} /> Accept
@@ -664,6 +886,13 @@ const RecruiterDashboard = () => {
                               </button>
                             </div>
                           )}
+                          <button
+                            className="btn-primary"
+                            style={{ padding: '6px 14px', fontSize: '0.8rem', marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                            onClick={() => setScheduleModal(app)}
+                          >
+                            <LuCalendarClock /> Schedule Interview
+                          </button>
                           <button
                             className="btn-secondary"
                             style={{ padding: '6px 14px', fontSize: '0.8rem', marginTop: 6, display: 'inline-flex', alignItems: 'center', gap: 4 }}
@@ -695,6 +924,89 @@ const RecruiterDashboard = () => {
               <div className="modal-actions">
                 <button className="btn-secondary" onClick={() => setViewAppsModal(null)}>Close</button>
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Schedule Interview Modal */}
+      <AnimatePresence>
+        {scheduleModal && (
+          <motion.div
+            className="modal-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setScheduleModal(null)}
+          >
+            <motion.div
+              className="modal"
+              style={{ maxWidth: 500 }}
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.9, opacity: 0 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <h2 style={{ marginBottom: 4 }}>Schedule Interview</h2>
+              <p style={{ color: '#6B7280', fontSize: '0.9rem', marginBottom: 20 }}>
+                with <strong>{scheduleModal.freelancer_name}</strong>
+              </p>
+              <form onSubmit={handleScheduleInterview}>
+                <div className="form-group">
+                  <label>Date & Time *</label>
+                  <input
+                    type="datetime-local"
+                    value={scheduleForm.scheduled_at}
+                    onChange={(e) => setScheduleForm({ ...scheduleForm, scheduled_at: e.target.value })}
+                    min={new Date().toISOString().slice(0, 16)}
+                  />
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Duration (minutes)</label>
+                    <select value={scheduleForm.duration_minutes} onChange={(e) => setScheduleForm({ ...scheduleForm, duration_minutes: parseInt(e.target.value) })}>
+                      <option value={15}>15 min</option>
+                      <option value={30}>30 min</option>
+                      <option value={45}>45 min</option>
+                      <option value={60}>60 min</option>
+                      <option value={90}>90 min</option>
+                    </select>
+                  </div>
+                  <div className="form-group">
+                    <label>Interview Type</label>
+                    <select value={scheduleForm.interview_type} onChange={(e) => setScheduleForm({ ...scheduleForm, interview_type: e.target.value })}>
+                      <option value="video">Video Call</option>
+                      <option value="phone">Phone Call</option>
+                      <option value="in_person">In Person</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="form-group">
+                  <label>Meeting Link</label>
+                  <input
+                    type="url"
+                    placeholder="https://meet.google.com/..."
+                    value={scheduleForm.meeting_link}
+                    onChange={(e) => setScheduleForm({ ...scheduleForm, meeting_link: e.target.value })}
+                  />
+                </div>
+                <div className="form-group">
+                  <label>Notes</label>
+                  <textarea
+                    rows={3}
+                    placeholder="Topics to discuss, preparation instructions..."
+                    value={scheduleForm.notes}
+                    onChange={(e) => setScheduleForm({ ...scheduleForm, notes: e.target.value })}
+                    style={{ width: '100%', padding: '14px 16px', background: '#F5F7FA', border: '1.5px solid #E5E7EB', borderRadius: '12px', color: '#1A1A2E', fontSize: '0.95rem', resize: 'vertical' }}
+                  />
+                </div>
+                <div className="modal-actions">
+                  <button type="button" className="btn-secondary" onClick={() => setScheduleModal(null)}>Cancel</button>
+                  <button type="submit" className="btn-primary" disabled={interviewLoading} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    {interviewLoading ? <div className="spinner" style={{ width: 18, height: 18, borderWidth: 2 }}></div> : <><LuCalendarClock /> Schedule</>}
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </motion.div>
         )}
@@ -1232,6 +1544,115 @@ const RecruiterProfileForm = ({ user, profile, onSave }) => {
           Save Profile
         </button>
       </div>
+    </div>
+  );
+};
+
+// ─── Interview Card ─────────
+const InterviewCard = ({ interview, statusColor, typeLabel, onUpdate, onDelete, isRecruiter }) => {
+  const [showFeedback, setShowFeedback] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [rating, setRating] = useState(0);
+
+  const scheduledDate = new Date(interview.scheduled_at);
+  const isPast = scheduledDate < new Date();
+
+  return (
+    <div className="card" style={{ padding: 20 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6, flexWrap: 'wrap' }}>
+            <h4 style={{ fontWeight: 600, margin: 0, fontSize: '1.05rem' }}>{interview.job_title}</h4>
+            <span style={{
+              padding: '3px 12px', borderRadius: 20, fontSize: '0.75rem', fontWeight: 600,
+              background: `${statusColor[interview.status]}15`, color: statusColor[interview.status],
+            }}>
+              {interview.status}
+            </span>
+          </div>
+          <p style={{ color: '#6B7280', fontSize: '0.9rem', margin: '4px 0' }}>
+            {isRecruiter ? `Candidate: ${interview.freelancer_name}` : `Recruiter: ${interview.recruiter_name}`}
+          </p>
+          <p style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6, fontSize: '0.85rem', color: '#6B7280', alignItems: 'center' }}>
+            <FiClock size={14} style={{ flexShrink: 0 }} />
+            <span>{scheduledDate.toLocaleDateString()} at {scheduledDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <span> · {interview.duration_minutes} min · {typeLabel[interview.interview_type] || interview.interview_type}</span>
+          </p>
+          {interview.meeting_link && (
+            <a href={interview.meeting_link} target="_blank" rel="noopener noreferrer"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, marginTop: 10, color: '#2EC4B6', fontSize: '0.85rem', textDecoration: 'none', fontWeight: 500 }}>
+              <LuVideo size={14} /> Join Meeting
+            </a>
+          )}
+          {interview.notes && (
+            <p style={{ color: '#6B7280', fontSize: '0.85rem', marginTop: 8, fontStyle: 'italic' }}>
+              {interview.notes}
+            </p>
+          )}
+          {interview.feedback && (
+            <div style={{ marginTop: 10, padding: 12, background: '#F0FDF4', borderRadius: 8 }}>
+              <p style={{ fontSize: '0.85rem', fontWeight: 600, color: '#065F46', marginBottom: 4 }}>Feedback</p>
+              <p style={{ fontSize: '0.85rem', color: '#065F46', margin: 0 }}>{interview.feedback}</p>
+              {interview.rating && (
+                <div style={{ display: 'flex', gap: 2, marginTop: 6 }}>
+                  {[1, 2, 3, 4, 5].map(s => (
+                    <LuStar key={s} size={14} style={{ color: s <= interview.rating ? '#F59E0B' : '#D1D5DB', fill: s <= interview.rating ? '#F59E0B' : 'none' }} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {isRecruiter && interview.status === 'scheduled' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginLeft: 20, flexShrink: 0 }}>
+            {isPast && (
+              <button type="button" className="btn-success" style={{ padding: '6px 14px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+                onClick={() => setShowFeedback(!showFeedback)}>
+                <FiCheck style={{ marginRight: 4 }} /> Complete
+              </button>
+            )}
+            <button type="button" className="btn-danger" style={{ padding: '6px 14px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+              onClick={() => onUpdate(interview.id, { status: 'cancelled' })}>
+              <FiX style={{ marginRight: 4 }} /> Cancel
+            </button>
+            <button type="button" className="btn-secondary" style={{ padding: '6px 14px', fontSize: '0.8rem', whiteSpace: 'nowrap' }}
+              onClick={() => onDelete(interview.id)}>
+              <FiTrash2 style={{ marginRight: 4 }} /> Delete
+            </button>
+          </div>
+        )}
+      </div>
+
+      {showFeedback && (
+        <div style={{ marginTop: 16, padding: 16, background: '#F5F7FA', borderRadius: 12 }}>
+          <div className="form-group" style={{ marginBottom: 12 }}>
+            <label>Rating</label>
+            <div style={{ display: 'flex', gap: 4 }}>
+              {[1, 2, 3, 4, 5].map(s => (
+                <button key={s} type="button" onClick={() => setRating(s)}
+                  style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 2 }}>
+                  <LuStar size={24} style={{ color: s <= rating ? '#F59E0B' : '#D1D5DB', fill: s <= rating ? '#F59E0B' : 'none' }} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="form-group" style={{ marginBottom: 12 }}>
+            <label>Feedback</label>
+            <textarea rows={3} value={feedback} onChange={(e) => setFeedback(e.target.value)}
+              placeholder="How did the interview go?"
+              style={{ width: '100%', padding: '14px 16px', background: '#fff', border: '1.5px solid #E5E7EB', borderRadius: '12px', color: '#1A1A2E', fontSize: '0.95rem', resize: 'vertical' }}
+            />
+          </div>
+          <button type="button" className="btn-primary" style={{ padding: '8px 20px', fontSize: '0.85rem' }}
+            onClick={() => {
+              onUpdate(interview.id, { status: 'completed', feedback, rating });
+              setShowFeedback(false);
+            }}>
+            Submit & Complete
+          </button>
+        </div>
+      )}
     </div>
   );
 };

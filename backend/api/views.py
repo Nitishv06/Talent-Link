@@ -10,7 +10,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie, csrf_exempt
 from .models import (
     User, FreelancerProfile, RecruiterProfile, Job, Application,
     Notification, Conversation, Message, Earning,
-    Project, Task, Meeting, RecruiterPayment, SupportRequest
+    Project, Task, Meeting, RecruiterPayment, SupportRequest, Interview
 )
 from .serializers import (
     UserSerializer, RegisterSerializer, LoginSerializer,
@@ -18,7 +18,7 @@ from .serializers import (
     FreelancerProfileSerializer, RecruiterProfileSerializer,
     ConversationSerializer, MessageSerializer, EarningSerializer,
     ProjectSerializer, TaskSerializer, MeetingSerializer,
-    RecruiterPaymentSerializer, SupportRequestSerializer
+    RecruiterPaymentSerializer, SupportRequestSerializer, InterviewSerializer
 )
 from django.db.models import Sum, Q
 from django.utils import timezone
@@ -585,6 +585,15 @@ def request_payment(request):
         message=f'Payment of ${amount} requested for "{application.job.title}"',
         related_job=application.job,
     )
+
+    # Notify recruiter about the payment request
+    Notification.objects.create(
+        user=application.job.recruiter,
+        notification_type='message',
+        title='New Payment Request',
+        message=f'{request.user.first_name or request.user.username} requested ${amount} for "{application.job.title}"',
+        related_job=application.job,
+    )
     
     serializer = EarningSerializer(earning)
     return Response(serializer.data, status=status.HTTP_201_CREATED)
@@ -753,6 +762,85 @@ def recruiter_payment_transactions(request):
     return Response(serializer.data)
 
 
+# ─── Recruiter Payment Requests ──────────────────────────────
+
+@api_view(['GET'])
+def recruiter_payment_requests(request):
+    """List all pending payment requests from freelancers for the recruiter's jobs."""
+    if request.user.role != 'recruiter':
+        return Response({'error': 'Only recruiters can view payment requests'}, status=status.HTTP_403_FORBIDDEN)
+
+    earnings = Earning.objects.filter(
+        job__recruiter=request.user,
+        status='pending',
+    ).select_related('freelancer', 'job')
+    serializer = EarningSerializer(earnings, many=True)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+def approve_payment_request(request, pk):
+    """Recruiter approves a freelancer's payment request."""
+    if request.user.role != 'recruiter':
+        return Response({'error': 'Only recruiters can approve payments'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        earning = Earning.objects.get(pk=pk, job__recruiter=request.user, status='pending')
+    except Earning.DoesNotExist:
+        return Response({'error': 'Payment request not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    earning.status = 'paid'
+    earning.paid_at = timezone.now()
+    earning.save()
+
+    # Create a matching RecruiterPayment record
+    RecruiterPayment.objects.create(
+        user=request.user,
+        amount=earning.amount,
+        status='completed',
+        description=f'Payment to {earning.freelancer.first_name or earning.freelancer.username} for "{earning.job.title}"',
+    )
+
+    # Notify freelancer
+    Notification.objects.create(
+        user=earning.freelancer,
+        notification_type='message',
+        title='Payment Approved',
+        message=f'Your payment of ${earning.amount} for "{earning.job.title}" has been approved!',
+        related_job=earning.job,
+    )
+
+    serializer = EarningSerializer(earning)
+    return Response(serializer.data)
+
+
+@api_view(['POST'])
+def reject_payment_request(request, pk):
+    """Recruiter rejects a freelancer's payment request."""
+    if request.user.role != 'recruiter':
+        return Response({'error': 'Only recruiters can reject payments'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        earning = Earning.objects.get(pk=pk, job__recruiter=request.user, status='pending')
+    except Earning.DoesNotExist:
+        return Response({'error': 'Payment request not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    earning.status = 'cancelled'
+    earning.save()
+
+    # Notify freelancer
+    Notification.objects.create(
+        user=earning.freelancer,
+        notification_type='message',
+        title='Payment Rejected',
+        message=f'Your payment request of ${earning.amount} for "{earning.job.title}" was rejected.',
+        related_job=earning.job,
+    )
+
+    serializer = EarningSerializer(earning)
+    return Response(serializer.data)
+
+
 # ─── Support Request Views ──────────────────────────────────
 
 @api_view(['POST'])
@@ -771,3 +859,142 @@ def freelancer_list(request):
     freelancers = User.objects.filter(role='freelancer').values('id', 'first_name', 'last_name', 'username')
     data = [{'id': f['id'], 'name': f"{f['first_name']} {f['last_name']}".strip() or f['username']} for f in freelancers]
     return Response(data)
+
+
+# ─── Interviews ─────────────────────────────────────
+
+@api_view(['POST'])
+def schedule_interview(request):
+    """Recruiter schedules an interview for an application."""
+    if request.user.role != 'recruiter':
+        return Response({'error': 'Only recruiters can schedule interviews'}, status=status.HTTP_403_FORBIDDEN)
+
+    application_id = request.data.get('application_id')
+    try:
+        application = Application.objects.get(pk=application_id, job__recruiter=request.user)
+    except Application.DoesNotExist:
+        return Response({'error': 'Application not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    scheduled_at = request.data.get('scheduled_at')
+    if not scheduled_at:
+        return Response({'error': 'scheduled_at is required'}, status=status.HTTP_400_BAD_REQUEST)
+
+    interview = Interview.objects.create(
+        application=application,
+        job=application.job,
+        freelancer=application.freelancer,
+        recruiter=request.user,
+        scheduled_at=scheduled_at,
+        duration_minutes=request.data.get('duration_minutes', 30),
+        interview_type=request.data.get('interview_type', 'video'),
+        meeting_link=request.data.get('meeting_link', ''),
+        notes=request.data.get('notes', ''),
+    )
+    interview.refresh_from_db()
+
+    # Update application status to reviewed
+    if application.status == 'pending':
+        application.status = 'reviewed'
+        application.save()
+
+    # Notify freelancer
+    Notification.objects.create(
+        user=application.freelancer,
+        notification_type='interview_scheduled',
+        title='Interview Scheduled',
+        message=f'You have an interview for "{application.job.title}" on {interview.scheduled_at.strftime("%b %d, %Y at %I:%M %p")}.',
+        related_job=application.job,
+    )
+
+    return Response(InterviewSerializer(interview).data, status=status.HTTP_201_CREATED)
+
+
+@api_view(['GET'])
+def my_interviews(request):
+    """Get all interviews for the current user (both roles)."""
+    if request.user.role == 'recruiter':
+        interviews = Interview.objects.filter(recruiter=request.user)
+    else:
+        interviews = Interview.objects.filter(freelancer=request.user)
+    return Response(InterviewSerializer(interviews, many=True).data)
+
+
+@api_view(['PUT', 'PATCH'])
+def update_interview(request, pk):
+    """Update an interview (reschedule, add link, cancel, complete with feedback)."""
+    try:
+        interview = Interview.objects.get(pk=pk)
+    except Interview.DoesNotExist:
+        return Response({'error': 'Interview not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    # Only recruiter or freelancer of this interview can update
+    if request.user != interview.recruiter and request.user != interview.freelancer:
+        return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        data = request.data
+        old_status = interview.status
+
+        if 'scheduled_at' in data:
+            interview.scheduled_at = data['scheduled_at']
+        if 'duration_minutes' in data:
+            interview.duration_minutes = data['duration_minutes']
+        if 'interview_type' in data:
+            interview.interview_type = data['interview_type']
+        if 'meeting_link' in data:
+            interview.meeting_link = data['meeting_link']
+        if 'notes' in data:
+            interview.notes = data['notes']
+        if 'status' in data and data['status'] in ['scheduled', 'completed', 'cancelled']:
+            interview.status = data['status']
+        if 'feedback' in data:
+            interview.feedback = data['feedback']
+        if 'rating' in data and data['rating'] in [1, 2, 3, 4, 5]:
+            interview.rating = data['rating']
+
+        interview.save()
+
+        # Notify on status changes
+        if interview.status != old_status:
+            other_user = interview.freelancer if request.user == interview.recruiter else interview.recruiter
+            if interview.status == 'cancelled':
+                Notification.objects.create(
+                    user=other_user,
+                    notification_type='interview_cancelled',
+                    title='Interview Cancelled',
+                    message=f'The interview for "{interview.job.title}" has been cancelled.',
+                    related_job=interview.job,
+                )
+            elif interview.status == 'completed':
+                Notification.objects.create(
+                    user=other_user,
+                    notification_type='interview_completed',
+                    title='Interview Completed',
+                    message=f'The interview for "{interview.job.title}" has been marked as completed.',
+                    related_job=interview.job,
+                )
+
+        return Response(InterviewSerializer(interview).data)
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+
+@api_view(['DELETE', 'POST'])
+def delete_interview(request, pk):
+    """Delete an interview (recruiter only)."""
+    if request.user.role != 'recruiter':
+        return Response({'error': 'Only recruiters can delete interviews'}, status=status.HTTP_403_FORBIDDEN)
+    try:
+        interview = Interview.objects.get(pk=pk, recruiter=request.user)
+    except Interview.DoesNotExist:
+        return Response({'error': 'Interview not found'}, status=status.HTTP_404_NOT_FOUND)
+
+    try:
+        interview.delete()
+        return Response({'message': 'Interview deleted'})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)

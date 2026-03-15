@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { FiSettings, FiHelpCircle } from 'react-icons/fi';
+import { LuLogOut } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
@@ -80,30 +80,12 @@ const Sidebar = ({ navItems, activeTab, setActiveTab }) => {
       <div className="sidebar-footer">
         <motion.div
           className="nav-item"
-          whileHover={{ x: 4 }}
-          whileTap={{ scale: 0.98 }}
-          style={{ marginBottom: 4 }}
-        >
-          <span className="nav-icon"><FiSettings /></span>
-          Settings
-        </motion.div>
-        <motion.div
-          className="nav-item"
-          whileHover={{ x: 4 }}
-          whileTap={{ scale: 0.98 }}
-          style={{ marginBottom: 4 }}
-        >
-          <span className="nav-icon"><FiHelpCircle /></span>
-          Help & Support
-        </motion.div>
-        <motion.div
-          className="nav-item"
           onClick={handleLogout}
           whileHover={{ x: 4 }}
           whileTap={{ scale: 0.98 }}
           style={{ color: 'rgba(255,255,255,0.9)', cursor: 'pointer' }}
         >
-          <span className="nav-icon">🚪</span>
+          <span className="nav-icon"><LuLogOut /></span>
           Sign Out
         </motion.div>
       </div>

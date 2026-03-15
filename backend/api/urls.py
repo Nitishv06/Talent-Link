@@ -59,10 +59,19 @@ urlpatterns = [
     # Recruiter Payments
     path('payments/summary/', views.recruiter_payment_summary, name='recruiter_payment_summary'),
     path('payments/transactions/', views.recruiter_payment_transactions, name='recruiter_payment_transactions'),
+    path('payments/requests/', views.recruiter_payment_requests, name='recruiter_payment_requests'),
+    path('payments/requests/<int:pk>/approve/', views.approve_payment_request, name='approve_payment_request'),
+    path('payments/requests/<int:pk>/reject/', views.reject_payment_request, name='reject_payment_request'),
 
     # Support
     path('support/', views.support_request_create, name='support_request_create'),
 
     # Freelancers list
     path('freelancers/', views.freelancer_list, name='freelancer_list'),
+
+    # Interviews
+    path('interviews/', views.my_interviews, name='my_interviews'),
+    path('interviews/schedule/', views.schedule_interview, name='schedule_interview'),
+    path('interviews/<int:pk>/', views.update_interview, name='update_interview'),
+    path('interviews/<int:pk>/delete/', views.delete_interview, name='delete_interview'),
 ]

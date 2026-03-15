@@ -3,7 +3,7 @@ import { FiSearch, FiBell, FiPlus, FiLogOut } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
-const Topbar = ({ title, subtitle, unreadCount, onNotificationClick, onActionClick, actionLabel }) => {
+const Topbar = ({ title, subtitle, unreadCount, onNotificationClick, onActionClick, actionLabel, onProfileClick, searchQuery, onSearchChange }) => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
@@ -21,7 +21,12 @@ const Topbar = ({ title, subtitle, unreadCount, onNotificationClick, onActionCli
       <div className="topbar-right">
         <div className="topbar-search">
           <FiSearch className="search-icon" />
-          <input type="text" placeholder="Search..." />
+          <input
+            type="text"
+            placeholder="Search..."
+            value={searchQuery || ''}
+            onChange={(e) => onSearchChange && onSearchChange(e.target.value)}
+          />
         </div>
         <button className="notification-btn" onClick={onNotificationClick}>
           <FiBell />
@@ -58,13 +63,23 @@ const Topbar = ({ title, subtitle, unreadCount, onNotificationClick, onActionCli
         >
           <FiLogOut /> Logout
         </button>
-        <div style={{
-          width: 36, height: 36, borderRadius: '50%',
-          background: 'linear-gradient(135deg, #2EC4B6, #25A99D)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontWeight: 700, fontSize: '0.85rem', color: '#FFFFFF',
-        }}>
-          {user?.first_name?.[0]?.toUpperCase() || 'U'}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }} onClick={onProfileClick}>
+          <div style={{
+            width: 36, height: 36, borderRadius: '50%',
+            background: 'linear-gradient(135deg, #2EC4B6, #25A99D)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontWeight: 700, fontSize: '0.85rem', color: '#FFFFFF',
+          }}>
+            {user?.first_name?.[0]?.toUpperCase() || 'U'}
+          </div>
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontWeight: 600, fontSize: '0.85rem', color: '#1F2937' }}>
+              {user?.first_name || user?.username}
+            </div>
+            <div style={{ fontSize: '0.7rem', color: '#6B7280', textTransform: 'capitalize' }}>
+              {user?.role}
+            </div>
+          </div>
         </div>
       </div>
     </div>

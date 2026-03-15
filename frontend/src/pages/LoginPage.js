@@ -135,22 +135,6 @@ const LoginPage = () => {
           </motion.div>
         </div>
       </motion.div>
-
-      <motion.div 
-        className="auth-right"
-        initial={{ opacity: 0, x: 40 }}
-        animate={{ opacity: 1, x: 0 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-      >
-        <div className="auth-illustration">🚀</div>
-        <div className="auth-right-content">
-          <h2>Connect. Create. Collaborate.</h2>
-          <p>
-            Join thousands of freelancers and recruiters building the future together. 
-            Find your perfect match on TalentLink.
-          </p>
-        </div>
-      </motion.div>
     </div>
   );
 };
