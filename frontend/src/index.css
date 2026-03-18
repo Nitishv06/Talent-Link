@@ -1,9 +1,9 @@
 /* ------------ Global Reset & Variables ------------ */
 :root {
-  --primary: #2EC4B6;
-  --primary-dark: #25A99D;
-  --primary-light: #4EDDD0;
-  --primary-glow: rgba(46, 196, 182, 0.15);
+  --primary: #EC4899;
+  --primary-dark: #DB2777;
+  --primary-light: #F472B6;
+  --primary-glow: rgba(236, 72, 153, 0.15);
   --secondary: #FF8C42;
   --secondary-dark: #E67A35;
   --accent: #EF4444;
@@ -13,7 +13,7 @@
   --bg-card: #FFFFFF;
   --bg-card-hover: #F0F2F5;
   --bg-input: #F5F7FA;
-  --bg-sidebar: linear-gradient(180deg, #2EC4B6 0%, #25A99D 100%);
+  --bg-sidebar: linear-gradient(180deg, #EC4899 0%, #DB2777 100%);
   --bg-glass: rgba(255, 255, 255, 0.95);
 
   --text-primary: #1A1A2E;
@@ -23,7 +23,7 @@
   --border: #E5E7EB;
   --border-light: #D1D5DB;
 
-  --gradient-primary: linear-gradient(135deg, #2EC4B6 0%, #25A99D 100%);
+  --gradient-primary: linear-gradient(135deg, #EC4899 0%, #DB2777 100%);
   --gradient-dark: linear-gradient(135deg, #F5F7FA 0%, #FFFFFF 100%);
   --gradient-card: linear-gradient(145deg, #FFFFFF 0%, #FAFBFC 100%);
   --gradient-accent: linear-gradient(135deg, #EF4444 0%, #F87171 100%);
@@ -745,6 +745,7 @@ input, textarea, select {
   font-size: 0.85rem;
   margin-bottom: 16px;
   display: -webkit-box;
+  line-clamp: 2;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;

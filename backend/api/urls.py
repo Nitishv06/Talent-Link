@@ -1,9 +1,11 @@
 from django.urls import path
 from . import views
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 urlpatterns = [
     # CSRF
     path('csrf/', views.csrf_token_view, name='csrf_token'),
+    path('api/csrf/', views.get_csrf_token),
     
     # Auth
     path('auth/register/', views.register_view, name='register'),
@@ -11,6 +13,10 @@ urlpatterns = [
     path('auth/logout/', views.logout_view, name='logout'),
     path('auth/user/', views.current_user, name='current_user'),
     path('auth/profile/', views.update_profile, name='update_profile'),
+    
+    # JWT Auth
+path('api/token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
+path('api/token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
 
     # Jobs
     path('jobs/', views.job_list, name='job_list'),
